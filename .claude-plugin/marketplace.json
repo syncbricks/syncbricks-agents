@@ -1,0 +1,13 @@
+{
+  "name": "syncbricks-agents",
+  "owner": { "name": "SyncBricks", "url": "https://syncbricks.com" },
+  "metadata": { "description": "Public Claude Code skills and agents from SyncBricks tutorials." },
+  "plugins": [
+    {
+      "name": "openwrt-router",
+      "source": "./plugins/openwrt-router",
+      "description": "Manage an OpenWrt router over its serial console: identify, back up, install to eMMC, recover, upgrade, Wi-Fi bring-up and health checks.",
+      "version": "0.1.0"
+    }
+  ]
+}

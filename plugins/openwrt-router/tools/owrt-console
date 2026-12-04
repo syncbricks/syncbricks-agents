@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""owrt-console: talk to an OpenWrt (or U-Boot) serial console from a script or an AI agent.
+
+  owrt-console ports                          list likely serial ports
+  owrt-console read  [--secs 5] [--send TEXT] read what the console prints (optionally send TEXT first; \\r, \\x03 work)
+  owrt-console run   'CMD' [--timeout 30]     run a shell command and print only its output (waits for an end marker)
+  owrt-console pull  REMOTE LOCAL             copy a file or device from the board, md5-checked
+                                              (gzip+base64 when the board has base64, hexdump otherwise)
+
+Common flags: --port /dev/cu.usbmodemXXXX (or OWRT_PORT), --baud 115200, --log FILE (append raw console output).
+Standard library only (termios), so it runs on macOS and Linux without pyserial.
+"""
+import argparse, base64, binascii, glob, gzip, hashlib, os, re, select, sys, termios, time
+
+BAUDS = {9600: termios.B9600, 57600: termios.B57600, 115200: termios.B115200}
+for _b in (230400, 460800, 921600):
+    if hasattr(termios, "B%d" % _b):
+        BAUDS[_b] = getattr(termios, "B%d" % _b)
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+class Console:
+    def __init__(self, port, baud, log=None):
+        if not port:
+            sys.exit("no port: pass --port or set OWRT_PORT (see: owrt-console ports)")
+        self.fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        a = termios.tcgetattr(self.fd)
+        a[0] = 0; a[1] = 0; a[2] = termios.CS8 | termios.CREAD | termios.CLOCAL; a[3] = 0
+        a[4] = a[5] = BAUDS[baud]
+        termios.tcsetattr(self.fd, termios.TCSANOW, a)
+        self.log = log
+
+    def read(self, secs):
+        out, end = b"", time.time() + secs
+        while time.time() < end:
+            r, _, _ = select.select([self.fd], [], [], 0.1)
+            if r:
+                try:
+                    out += os.read(self.fd, 65536)
+                except BlockingIOError:
+                    pass
+        if self.log and out:
+            with open(self.log, "ab") as f:
+                f.write(out)
+        return out
+
+    def send(self, text):
+        data = text.encode("latin-1")
+        for i in range(0, len(data), 64):          # small chunks: long lines get truncated by the UART buffer
+            os.write(self.fd, data[i:i + 64]); time.sleep(0.02)
+
+    def until(self, marker, timeout):
+        """Read until `marker` appears on a line of its own (not in the echoed command)."""
+        out, end = b"", time.time() + timeout
+        pat = re.compile(rb"(^|\n)" + re.escape(marker.encode()) + rb"\r?\n")
+        while time.time() < end:
+            out += self.read(0.3)
+            if pat.search(out):
+                return out, True
+        return out, False
+
+    def close(self):
+        os.close(self.fd)
+
+
+def clean(raw):
+    return ANSI.sub("", raw.decode("utf-8", "replace").replace("\r", ""))
+
+
+def cmd_ports(_):
+    for p in sorted(glob.glob("/dev/cu.usb*") + glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*")):
+        print(p)
+
+
+def cmd_read(a):
+    c = Console(a.port, a.baud, a.log)
+    if a.send is not None:
+        c.send(a.send.encode().decode("unicode_escape"))
+    sys.stdout.write(clean(c.read(a.secs)))
+    c.close()
+
+
+def cmd_run(a):
+    c = Console(a.port, a.baud, a.log)
+    c.read(0.3)                                        # drain
+    tag = "OWRT_END_%d" % int(time.time() * 1000)
+    # The marker is split in the command so the echoed line never matches it.
+    c.send("%s; echo; echo %s''%s\r" % (a.cmd, tag[:5], tag[5:]))
+    raw, ok = c.until(tag, a.timeout)
+    c.close()
+    lines = clean(raw).split("\n")[1:]                 # drop the echoed command
+    print("\n".join(l for l in lines if tag not in l and not re.match(r"^\S+@\S+:.*[#$] ?$", l)).strip())
+    if not ok:
+        sys.exit("[timeout: end marker not seen; the command may still be running]")
+
+
+def cmd_pull(a):
+    c = Console(a.port, a.baud, a.log)
+    c.read(0.3)
+    c.send("command -v base64 >/dev/null && echo HAS''B64 || echo NO''B64\r")
+    has_b64 = b"HASB64" in c.read(1.5).split(b"\n", 1)[-1]
+    enc = "gzip -c %s | base64" % a.remote if has_b64 else "hexdump -v -e '32/1 \"%%02x\" \"\\n\"' %s" % a.remote
+    c.send("stty -echo; echo OWRT''BEGIN; %s; echo OWRT''DONE; md5sum %s | cut -d' ' -f1; stty echo\r" % (enc, a.remote))
+    t0 = time.time()
+    raw, ok = c.until("OWRT" + "DONE", a.timeout)
+    raw += c.read(2)
+    c.close()
+    if not ok or b"OWRTBEGIN" not in raw:
+        sys.exit("transfer did not finish")
+    body, tail = raw.split(b"OWRTBEGIN", 1)[1].split(b"OWRTDONE", 1)
+    lines = [l.strip() for l in body.split(b"\n") if l.strip()]
+    if has_b64:
+        good = [l for l in lines if re.fullmatch(rb"[A-Za-z0-9+/=]+", l)]
+        data = gzip.decompress(base64.b64decode(b"".join(good)))
+    else:
+        good = [l for l in lines if re.fullmatch(rb"[0-9a-f]+", l)]
+        data = binascii.unhexlify(b"".join(good).rstrip(b"*"))
+    dropped = len(lines) - len(good)
+    with open(a.local, "wb") as f:
+        f.write(data)
+    m = re.search(rb"[0-9a-f]{32}", tail)
+    board, mine = (m.group(0).decode() if m else "?"), hashlib.md5(data).hexdigest()
+    print("%s -> %s  %d bytes  %.0fs  md5 %s  %s%s" % (a.remote, a.local, len(data), time.time() - t0, mine,
+          "MATCH" if board == mine else "MISMATCH (board %s)" % board, "  (%d noise lines dropped)" % dropped if dropped else ""))
+    if board != mine:
+        sys.exit(1)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--port", default=os.environ.get("OWRT_PORT"))
+    p.add_argument("--baud", type=int, default=115200, choices=sorted(BAUDS))
+    p.add_argument("--log", default=os.environ.get("OWRT_LOG"))
+    s = p.add_subparsers(dest="cmd_name", required=True)
+    s.add_parser("ports").set_defaults(f=cmd_ports)
+    r = s.add_parser("read"); r.add_argument("--secs", type=float, default=5); r.add_argument("--send"); r.set_defaults(f=cmd_read)
+    r = s.add_parser("run"); r.add_argument("cmd"); r.add_argument("--timeout", type=float, default=30); r.set_defaults(f=cmd_run)
+    r = s.add_parser("pull"); r.add_argument("remote"); r.add_argument("local"); r.add_argument("--timeout", type=float, default=3600)
+    r.set_defaults(f=cmd_pull)
+    a = p.parse_args()
+    a.f(a)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,10 @@
+*.log
+*.bin
+*.itb
+*.img
+*.img.gz
+*.fip
+*.tar.gz
+backups/
+.DS_Store
+__pycache__/

@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""fdt-dump: list the device-tree overlays inside an OpenWrt FIT image (.itb), to see which `bootconf` names exist.
+
+  fdt-dump IMAGE.itb              list the fdt-* entries
+  fdt-dump IMAGE.itb wan pcie     also dump every property of entries whose name contains one of the words
+"""
+import struct, sys
+
+
+def walk(b, cb):
+    magic, _tot, off_s, off_str = struct.unpack(">IIII", b[:16])
+    if magic != 0xd00dfeed:
+        sys.exit("not a FIT / device-tree blob")
+    p, path = off_s, []
+    while True:
+        tok, = struct.unpack(">I", b[p:p + 4]); p += 4
+        if tok == 1:
+            e = b.index(b"\0", p); path.append(b[p:e].decode()); p = (e + 4) & ~3
+        elif tok == 2:
+            path.pop()
+        elif tok == 3:
+            ln, no = struct.unpack(">II", b[p:p + 8]); p += 8
+            name = b[off_str + no: b.index(b"\0", off_str + no)].decode()
+            cb("/".join(path), name, b[p:p + ln]); p = (p + ln + 3) & ~3
+        elif tok == 4:
+            continue
+        elif tok == 9:
+            break
+
+
+def show(v):
+    if v and v[-1:] == b"\0" and all(32 <= c < 127 or c == 0 for c in v[:-1]):
+        return v.rstrip(b"\0").replace(b"\0", b" | ").decode()
+    if len(v) % 4 == 0 and len(v) <= 64:
+        return "<" + " ".join("0x%x" % x for x in struct.unpack(">%dI" % (len(v) // 4), v)) + ">"
+    return "[%d bytes]" % len(v)
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    b, want = open(sys.argv[1], "rb").read(), sys.argv[2:]
+    seen = []
+
+    def cb(path, name, val):
+        node = path.split("/")[-1]
+        if name == "data" and node.startswith("fdt-"):
+            seen.append(node)
+            if want and any(w in node for w in want):
+                print("=====", node)
+                walk(val, lambda p, n, v: print("  %s : %s = %s" % (p, n, show(v))))
+        if name == "description" and node.startswith("fdt-") and not want:
+            print("%-40s %s" % (node, show(val)))
+    walk(b, cb)
+    if not seen:
+        print("no fdt-* entries found")
+
+
+if __name__ == "__main__":
+    main()

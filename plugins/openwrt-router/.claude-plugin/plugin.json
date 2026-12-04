@@ -1,0 +1,9 @@
+{
+  "name": "openwrt-router",
+  "version": "0.1.0",
+  "description": "OpenWrt over a serial console with Claude Code: safe playbooks and a small console CLI. First board: Banana Pi BPI-R4 Pro.",
+  "author": { "name": "Amjid Ali", "url": "https://syncbricks.com" },
+  "homepage": "https://github.com/syncbricks/syncbricks-agents",
+  "license": "MIT",
+  "keywords": ["openwrt", "router", "serial", "uart", "banana-pi", "bpi-r4-pro", "networking"]
+}
