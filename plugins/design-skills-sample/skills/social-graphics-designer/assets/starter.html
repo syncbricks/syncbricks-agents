@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- Starter layout for a 1080x1350 post. Copy it, change the tokens and text, keep everything inline.
+     Layout pattern: eyebrow, headline, support line, brand bar. Swap .art for a photo or SVG shape. -->
+<html lang="en"><head><meta charset="utf-8">
+<style>
+  :root {
+    --w: 1080px; --h: 1350px;           /* set to the preset size */
+    --bg: #0F2A43; --fg: #FFFFFF; --muted: #B9C7D6; --accent: #F2A33A;
+    --font-head: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --m: 80px;                           /* outer margin, at least the preset margin */
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: var(--w); height: var(--h); overflow: hidden; }
+  body { background: var(--bg); color: var(--fg); font-family: var(--font-body); position: relative; }
+  .art { position: absolute; right: -180px; top: -120px; width: 760px; height: 760px; border-radius: 50%;
+         background: radial-gradient(circle at 35% 35%, var(--accent), transparent 62%); opacity: .55; }
+  .content { position: absolute; inset: var(--m); display: flex; flex-direction: column; justify-content: center; gap: 36px; }
+  .eyebrow { font: 700 30px/1 var(--font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+  h1 { font: 800 104px/1.02 var(--font-head); letter-spacing: -0.02em; max-width: 16ch; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .support { font: 400 40px/1.35 var(--font-body); color: var(--muted); max-width: 24ch; }
+  .bar { position: absolute; left: var(--m); right: var(--m); bottom: var(--m); display: flex; justify-content: space-between;
+         align-items: center; font: 600 28px/1 var(--font-body); color: var(--muted); }
+  .bar b { color: var(--fg); }
+</style></head>
+<body>
+  <div class="art"></div>
+  <div class="content">
+    <div class="eyebrow">Weekly tip</div>
+    <h1>Back up before you <em>upgrade</em></h1>
+    <p class="support">One snapshot takes two minutes. A rebuild takes a weekend.</p>
+  </div>
+  <div class="bar"><b>Your Brand</b><span>yourbrand.com</span></div>
+</body></html>

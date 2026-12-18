@@ -1,0 +1,9 @@
+{
+  "name": "design-skills-sample",
+  "version": "0.1.0",
+  "description": "Three free design skills for Claude: brand kit builder, social graphics designer and product mockup maker, each with checking scripts. Sample of the SyncBricks Agent Skills Pack.",
+  "author": { "name": "Amjid Ali", "url": "https://syncbricks.com" },
+  "homepage": "https://github.com/syncbricks/syncbricks-agents",
+  "license": "MIT",
+  "keywords": ["skills", "design", "brand-kit", "social-media", "mockups", "design-tokens", "agent-skills"]
+}
