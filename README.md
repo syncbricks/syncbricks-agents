@@ -71,7 +71,7 @@ announcing our opening day", then "Turn the brand guide into a 1280x720 cover im
 Scripts need Python 3.9+; `social-graphics-designer` and `product-mockup-maker` use Pillow (`pip install pillow`).
 Rendering uses Chrome, Edge or Chromium if installed (or Playwright, or WeasyPrint for PDF). No network calls.
 
-These three come from the SyncBricks Agent Skills Pack. Full pack (12 design, business and IT skills): link TBD.
+These three come from the SyncBricks Agent Skills Pack. Full pack (12 design, business and IT skills): [Agent Skills Pack for Claude](https://syncbricks.gumroad.com/l/claude-skills-pack). New to Claude? Start with the [Claude Guide for Beginners](https://syncbricks.gumroad.com/l/claude-guide-for-beginners) ([free 5-page sample](https://syncbricks.gumroad.com/l/claude-guide-free-sample)).
 
 ## How to use Claude skills
 
